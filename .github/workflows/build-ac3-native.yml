@@ -23,8 +23,14 @@ jobs:
           tar czf output/source/ffmpeg-6.0.1-source.tar.gz -C ffmpeg .
           cp ffmpeg/COPYING.LGPLv2.1 output/source/FFMPEG-COPYING.LGPLv2.1
           printf 'Media3 1.6.1: %s\nFFmpeg 6.0.1: %s\nNDK: 26.1.10909125\nDecoders: ac3 eac3 dca aac mp3 mp2 opus vorbis flac alac mlp truehd pcm_mulaw pcm_alaw amrnb amrwb\n' "$MEDIA_SHA" "$FFMPEG_SHA" > output/PROVENANCE.txt
-          sdkmanager 'ndk;26.1.10909125' > /tmp/ndk-install.log 2>&1 || { cat /tmp/ndk-install.log; exit 1; }
-          NDK_PATH="$ANDROID_HOME/ndk/26.1.10909125"
+          SDK_ROOT="$RUNNER_TEMP/android-native-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          curl --fail --location --retry 3 -o /tmp/android-cli.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/android-cli.zip -d "$SDK_ROOT/cmdline-tools"
+          SDK_MANAGER="$SDK_ROOT/cmdline-tools/cmdline-tools/bin/sdkmanager"
+          yes | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --licenses > /tmp/android-licenses.log 2>&1 || true
+          "$SDK_MANAGER" --sdk_root="$SDK_ROOT" 'ndk;26.1.10909125' > /tmp/ndk-install.log 2>&1 || { cat /tmp/ndk-install.log; exit 1; }
+          NDK_PATH="$SDK_ROOT/ndk/26.1.10909125"
           MODULE="$PWD/media/libraries/decoder_ffmpeg/src/main"
           ln -s "$PWD/ffmpeg" "$MODULE/jni/ffmpeg"
           bash "$MODULE/jni/build_ffmpeg.sh" "$MODULE" "$NDK_PATH" linux-x86_64 23 ac3 eac3 dca aac mp3 mp2 opus vorbis flac alac mlp truehd pcm_mulaw pcm_alaw amrnb amrwb > /tmp/ffmpeg-build.log 2>&1 || { tail -150 /tmp/ffmpeg-build.log; exit 1; }

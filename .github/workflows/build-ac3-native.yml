@@ -1,0 +1,45 @@
+name: Build Media3 AC3 audio decoder
+on:
+  push:
+    branches: [build/ac3-audio-1.6.1]
+permissions:
+  contents: read
+jobs:
+  native-audio:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - name: Build pinned official decoder sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          MEDIA_SHA=839c4a90f2ab36e48be73e1b5e907f3283dce72e
+          FFMPEG_SHA=c41ff724ede7da657762d61097e26fac296c53bf
+          mkdir -p media ffmpeg output/source output/jniLibs
+          curl --fail --location --retry 3 "https://github.com/androidx/media/archive/${MEDIA_SHA}.tar.gz" | tar xz --strip-components=1 -C media
+          curl --fail --location --retry 3 "https://github.com/FFmpeg/FFmpeg/archive/${FFMPEG_SHA}.tar.gz" | tar xz --strip-components=1 -C ffmpeg
+          cp -a media/libraries/decoder_ffmpeg output/source/media3-decoder-ffmpeg
+          cp media/LICENSE output/source/MEDIA3-LICENSE
+          tar czf output/source/ffmpeg-6.0.1-source.tar.gz -C ffmpeg .
+          cp ffmpeg/COPYING.LGPLv2.1 output/source/FFMPEG-COPYING.LGPLv2.1
+          printf 'Media3 1.6.1: %s\nFFmpeg 6.0.1: %s\nNDK: 26.1.10909125\nDecoders: ac3 eac3 dca aac mp3 mp2 opus vorbis flac alac mlp truehd pcm_mulaw pcm_alaw amrnb amrwb\n' "$MEDIA_SHA" "$FFMPEG_SHA" > output/PROVENANCE.txt
+          sdkmanager 'ndk;26.1.10909125' > /tmp/ndk-install.log 2>&1 || { cat /tmp/ndk-install.log; exit 1; }
+          NDK_PATH="$ANDROID_HOME/ndk/26.1.10909125"
+          MODULE="$PWD/media/libraries/decoder_ffmpeg/src/main"
+          ln -s "$PWD/ffmpeg" "$MODULE/jni/ffmpeg"
+          bash "$MODULE/jni/build_ffmpeg.sh" "$MODULE" "$NDK_PATH" linux-x86_64 23 ac3 eac3 dca aac mp3 mp2 opus vorbis flac alac mlp truehd pcm_mulaw pcm_alaw amrnb amrwb > /tmp/ffmpeg-build.log 2>&1 || { tail -150 /tmp/ffmpeg-build.log; exit 1; }
+          for ABI in armeabi-v7a arm64-v8a x86_64; do
+            cmake -S "$MODULE/jni" -B "native-$ABI" -G Ninja -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-23 -DCMAKE_TOOLCHAIN_FILE="$NDK_PATH/build/cmake/android.toolchain.cmake" -DCMAKE_BUILD_TYPE=Release -DANDROID_STL=c++_static
+            cmake --build "native-$ABI" --parallel 2
+            mkdir -p "output/jniLibs/$ABI"
+            cp "native-$ABI/libffmpegJNI.so" "output/jniLibs/$ABI/"
+          done
+          cp /tmp/ffmpeg-build.log output/source/
+          find output/jniLibs -name '*.so' -exec sha256sum {} \; > output/SHA256SUMS
+          cat output/SHA256SUMS
+      - name: Upload native libraries and matching source
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: media3-1.6.1-ffmpeg-audio
+          path: output/
+          retention-days: 30

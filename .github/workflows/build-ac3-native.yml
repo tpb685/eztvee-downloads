@@ -9,6 +9,11 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
+      - name: Set up Java for Android native tools
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Build pinned official decoder sources
         shell: bash
         run: |
